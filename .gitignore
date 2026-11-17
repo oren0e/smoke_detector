@@ -1,0 +1,9 @@
+/.vscode
+/.embuild
+/target
+/Cargo.lock
+# Bosch BSEC files are licensed; fetch them with ./setup_bsec.sh
+/components/bsec/inc
+/components/bsec/lib
+/components/bsec/config
+/components/bsec/BOSCH_BSEC_LICENSE.md
