@@ -7,3 +7,21 @@
 /components/bsec/lib
 /components/bsec/config
 /components/bsec/BOSCH_BSEC_LICENSE.md
+
+# AI
+SESSION.md
+CLAUDE.md
+**/docs/**
+
+# Wi-Fi credentials and the plug address, read at build time
+.envrc
+
+# Scratch output
+/ignoreme
+
+# Host-side builds of the pure logic crates
+/crates/*/target
+/crates/*/Cargo.lock
+
+# Python
+**/__pycache__/**

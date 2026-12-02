@@ -5,6 +5,8 @@
 //! fixed-width formatting, so each update overwrites the previous value in
 //! place. No full-screen clear on updates, so no flicker.
 
+use std::net::Ipv4Addr;
+
 use embedded_graphics::{
     mono_font::{
         ascii::{FONT_10X20, FONT_6X10},
@@ -15,6 +17,7 @@ use embedded_graphics::{
     primitives::{PrimitiveStyle, PrimitiveStyleBuilder, Rectangle},
     text::{Baseline, Text},
 };
+use fan_control::{AirReading, IaqLevel};
 
 const BG: Rgb565 = Rgb565::BLACK;
 const FG: Rgb565 = Rgb565::WHITE;
@@ -41,9 +44,18 @@ pub struct Snapshot {
     pub temp_c: f32,
     pub rh_pct: f32,
     pub pressure_hpa: f32,
+    /// The sensor's raw gas resistance. Higher means cleaner air. Unlike the
+    /// IAQ, it does not depend on BSEC's calibration.
+    pub gas_kohm: f32,
     /// Total calibration time, carried across reboots via flash.
     pub calib_s: u64,
     pub sensor_errors: u32,
+    /// What the ESP32 asks the plug for, not what the plug reports.
+    pub fan_requested: bool,
+    /// False when Wi-Fi is down or the plug did not answer the last request.
+    pub plug_link_up: bool,
+    /// The ESP32's address while Wi-Fi is connected. The web page is there.
+    pub ip_address: Option<Ipv4Addr>,
 }
 
 impl Snapshot {
@@ -57,26 +69,49 @@ impl Snapshot {
             temp_c: f32::NAN,
             rh_pct: f32::NAN,
             pressure_hpa: f32::NAN,
+            gas_kohm: f32::NAN,
             calib_s: 0,
             sensor_errors: 0,
+            fan_requested: false,
+            plug_link_up: false,
+            ip_address: None,
         }
     }
 }
 
-/// BSEC's air quality bands. 0-50 is excellent, 351+ is extremely polluted.
-fn category(siaq: f32, acc: u8) -> (&'static str, Rgb565) {
-    if acc == 0 || !siaq.is_finite() {
-        return ("Stabilizing...", Rgb565::CYAN);
+fn category(reading: AirReading) -> (&'static str, Rgb565) {
+    match reading {
+        AirReading::Stabilizing => ("Stabilizing...", Rgb565::CYAN),
+        AirReading::Calibrated(iaq) => (iaq.level().label(), level_color(iaq.level())),
     }
-    match siaq {
-        v if v <= 50.0 => ("Excellent", Rgb565::GREEN),
-        v if v <= 100.0 => ("Good", LIME),
-        v if v <= 150.0 => ("Lightly polluted", Rgb565::YELLOW),
-        v if v <= 200.0 => ("Moderately polluted", ORANGE),
-        v if v <= 250.0 => ("Heavily polluted", Rgb565::RED),
-        v if v <= 350.0 => ("Severely polluted", Rgb565::MAGENTA),
-        _ => ("Extremely polluted", PURPLE),
+}
+
+fn level_color(level: IaqLevel) -> Rgb565 {
+    match level {
+        IaqLevel::Excellent => Rgb565::GREEN,
+        IaqLevel::Good => LIME,
+        IaqLevel::LightlyPolluted => Rgb565::YELLOW,
+        IaqLevel::ModeratelyPolluted => ORANGE,
+        IaqLevel::HeavilyPolluted => Rgb565::RED,
+        IaqLevel::SeverelyPolluted => Rgb565::MAGENTA,
+        IaqLevel::ExtremelyPolluted => PURPLE,
     }
+}
+
+/// The header's status slot, 15 characters wide. A sensor error wins,
+/// because without readings the fan state means nothing.
+fn header_status(s: &Snapshot) -> (String, Rgb565) {
+    if s.sensor_errors > 0 {
+        return (format!("SENSOR ERR {:<4}", s.sensor_errors.min(9999)), Rgb565::RED);
+    }
+    let fan = if s.fan_requested { "ON" } else { "OFF" };
+    let link = if s.plug_link_up { "" } else { "OFFLINE" };
+    let color = match (s.plug_link_up, s.fan_requested) {
+        (false, _) => Rgb565::RED,
+        (true, true) => Rgb565::YELLOW,
+        (true, false) => LABEL,
+    };
+    (format!("FAN {fan:<3} {link:>7}"), color)
 }
 
 fn num(v: f32, decimals: usize) -> String {
@@ -163,16 +198,18 @@ pub fn draw_values<D>(d: &mut D, s: &Snapshot) -> Result<(), D::Error>
 where
     D: DrawTarget<Color = Rgb565>,
 {
-    // Header status (right side)
-    let status = if s.sensor_errors > 0 {
-        format!("SENSOR ERR {:<4}", s.sensor_errors.min(9999))
-    } else {
-        " ".repeat(15)
+    let (status, status_color) = header_status(s);
+    text(d, &status, 160, 2, &FONT_10X20, status_color, HEADER_BG)?;
+
+    // The web page's address, right-aligned on the sIAQ label line.
+    let address = match s.ip_address {
+        Some(ip) => format!("http://{ip}"),
+        None => "no Wi-Fi".to_string(),
     };
-    text(d, &status, 160, 2, &FONT_10X20, Rgb565::RED, HEADER_BG)?;
+    text(d, &format!("{address:>24}"), 168, 30, &FONT_6X10, LABEL, BG)?;
 
     // sIAQ value + category
-    let (cat, color) = category(s.siaq, s.siaq_acc);
+    let (cat, color) = category(AirReading::from_bsec(s.siaq, s.siaq_acc));
     text(d, &format!("{:<6}", num(s.siaq, 1)), 8, 42, &FONT_10X20, color, BG)?;
     text(d, &format!("{cat:<19}"), 80, 42, &FONT_10X20, color, BG)?;
 

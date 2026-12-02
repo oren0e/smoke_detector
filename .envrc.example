@@ -1,0 +1,8 @@
+# Copy to .envrc (git-ignored), fill in, then load it in each new shell with
+#   source .envrc
+# or install direnv, which loads it automatically.
+# The firmware reads these at build time, so rebuild and reflash after a change.
+export WIFI_SSID="your-network-name"
+export WIFI_PASS="your-wifi-password"
+# The Shelly plug's fixed IP address (set a DHCP reservation in your router).
+export SHELLY_HOST="192.168.1.50"

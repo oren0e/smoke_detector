@@ -1,0 +1,8 @@
+[package]
+name = "fan-control"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.82"
+description = "Pure fan-control logic for the smoke detector: IAQ bands, the fan policy and the plug sync schedule."
+
+[dependencies]

@@ -1,0 +1,10 @@
+[Unit]
+Description=Copy the smoke detector's incidents and readings every 15 minutes
+
+[Timer]
+OnCalendar=*:0/15
+# Catch up right away after the laptop wakes or boots.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

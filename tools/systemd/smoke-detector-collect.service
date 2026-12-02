@@ -1,0 +1,11 @@
+[Unit]
+Description=Copy the smoke detector's fan incidents, smell reports and readings to CSV files
+
+[Service]
+Type=oneshot
+# The ESP32's IP address, as its screen shows it.
+Environment=SMOKE_DETECTOR_HOST=192.168.1.60
+# The "-" lets the readings run even when an earlier run fails.
+ExecStart=-/usr/bin/python3 %h/github_projects/smoke_detector/tools/collect_incidents.py --output %h/smoke-detector-incidents.csv
+ExecStart=-/usr/bin/python3 %h/github_projects/smoke_detector/tools/collect_smells.py --output %h/smoke-detector-smells.csv
+ExecStart=/usr/bin/python3 %h/github_projects/smoke_detector/tools/collect_readings.py --output %h/smoke-detector-readings.csv
